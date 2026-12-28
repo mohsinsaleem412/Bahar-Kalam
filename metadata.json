@@ -1,6 +1,0 @@
-{
-  "name": "Quran Kareem",
-  "description": "A simple and elegant Quran reading application designed for comfortable daily Quran reading.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

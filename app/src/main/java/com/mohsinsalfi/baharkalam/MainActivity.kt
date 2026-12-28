@@ -1,0 +1,915 @@
+package com.mohsinsalfi.baharkalam
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
+import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.FormatAlignCenter
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+// ---------- colours (web v20.7 cream / emerald / gold) ----------
+val Cream = Color(0xFFFAF3E3)
+val CreamCard = Color(0xFFFFFBF0)
+val Emerald = Color(0xFF14452C)
+val EmeraldDeep = Color(0xFF0C2E1D)
+val EmeraldLight = Color(0xFF1E6B45)
+val Gold = Color(0xFFC7A45B)
+val GoldLight = Color(0xFFE8C476)
+val GoldInk = Color(0xFF7A5E18)
+val Ink = Color(0xFF17332A)
+val Muted = Color(0xFF5C6B62)
+val Line = Color(0xFFDEC98F)
+
+// ---------- fonts (copied from web app, converted woff2 -> ttf) ----------
+val Nastaliq = FontFamily(
+    Font(R.font.noto_nastaliq_regular, FontWeight.Normal),
+    Font(R.font.noto_nastaliq_bold, FontWeight.Bold)
+)
+val PdmsKalam = FontFamily(Font(R.font.pdms_kalam))
+val AslamName = FontFamily(Font(R.font.aslam_name))
+val NaskhArabic = FontFamily(
+    Font(R.font.noto_naskh_regular, FontWeight.Normal),
+    Font(R.font.noto_naskh_bold, FontWeight.Bold)
+)
+val RobotoF = FontFamily(
+    Font(R.font.roboto_regular, FontWeight.Normal),
+    Font(R.font.roboto_bold, FontWeight.Bold)
+)
+
+// ---------- data (exact copy of web data.js — only 1 naat) ----------
+data class Kalam(
+    val id: String, val category: String, val title: String,
+    val poet: String, val arabic: String, val text: String
+)
+
+val SECTIONS = listOf(
+    "hamd" to "حمد", "naat" to "نعت", "manqabat" to "منقبت",
+    "nazm" to "نظم", "kalam" to "کلام", "rubai" to "رباعی"
+)
+fun catLabel(k: String) = SECTIONS.firstOrNull { it.first == k }?.second
+    ?: if (k == "fav") "پسندیدہ" else k
+
+val KALAM_DATA = listOf(
+    Kalam(
+        id = "naat-1",
+        category = "naat",
+        title = "دلوں سے غم مٹاتا ہے، محمد نام ایسا ہے",
+        poet = "زاہد فخری",
+        arabic = "",
+        text = """دِلوں سے غم مٹاتا ہے، محمد نام ایسا ہے
+نگر اجڑے بساتا ہے، محمد نام ایسا ہے
+
+انہی کے نام سے پائی فقیروں نے بھی شہنائی
+انہی کے دین سے پائی گناہگاروں نے شہنائی
+جہنم سے بچاتا ہے، محمد نام ایسا ہے
+
+محبت کے کنول کھلتے ہیں ان کو یاد کرنے سے
+یہ دل تسکین پاتا ہے، محمد نام ایسا ہے
+
+درودوں کی مہک سے محفلیں آباد ہوتی ہیں
+میرے نغمے سجاتا ہے، محمد نام ایسا ہے
+
+میں دکھ غم ساری دنیا کے ہمیشہ بھول جاتا ہوں
+مجھے جب یاد آتا ہے، محمد نام ایسا ہے
+
+اللہ سے بھی ملاتا ہے، محمد نام ایسا ہے"""
+    )
+)
+
+fun norm(s: String): String = s
+    .replace(Regex("[ً-ٰٟـ‌]"), "")
+    .replace('ي', 'ی').replace('ك', 'ک').replace('ة', 'ہ')
+    .replace('ؤ', 'و').replace('ى', 'ی').replace('ھ', 'ہ')
+    .replace(Regex("[إأآ]"), "ا")
+    .replace(Regex("[،۔؟!؛:«»\"'()\\[\\]]"), " ")
+    .replace(Regex("\\s+"), " ").trim().lowercase()
+
+fun verseCount(d: Kalam) = d.text.split("\n").map { it.trim() }.count { it.isNotEmpty() }
+fun firstLine(d: Kalam) = d.text.split("\n").map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: ""
+
+enum class Screen { HOME, SETTINGS, ABOUT, READ }
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme(
+                colorScheme = lightColorScheme(
+                    primary = Emerald, onPrimary = Color.White,
+                    secondary = Gold, background = Cream, surface = CreamCard,
+                    onBackground = Ink, onSurface = Ink
+                )
+            ) { BaharApp() }
+        }
+    }
+}
+
+@Composable
+fun BaharApp() {
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("bahar", Context.MODE_PRIVATE) }
+    var screen by remember { mutableStateOf(Screen.HOME) }
+    var activeCat by remember { mutableStateOf("all") }
+    var query by remember { mutableStateOf("") }
+    var current by remember { mutableStateOf<Kalam?>(null) }
+    var fontSize by remember {
+        mutableIntStateOf(prefs.getInt("font", 25).coerceIn(12, 40))
+    }
+    var align by remember { mutableStateOf(prefs.getString("align", "center") ?: "center") }
+    var favs by remember {
+        mutableStateOf(prefs.getStringSet("favs", emptySet())?.toSet() ?: emptySet())
+    }
+    var lastId by remember { mutableStateOf(prefs.getString("last", null)) }
+
+    fun saveFont(v: Int) { fontSize = v.coerceIn(12, 40); prefs.edit().putInt("font", fontSize).apply() }
+    fun saveAlign(v: String) { align = v; prefs.edit().putString("align", v).apply() }
+    fun toggleFav(id: String) {
+        favs = if (id in favs) favs - id else favs + id
+        prefs.edit().putStringSet("favs", favs).apply()
+    }
+    fun openKalam(d: Kalam) {
+        current = d; lastId = d.id
+        prefs.edit().putString("last", d.id).apply()
+        screen = Screen.READ
+    }
+
+    BackHandler(enabled = screen == Screen.READ) { screen = Screen.HOME }
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Surface(Modifier.fillMaxSize(), color = if (screen == Screen.READ) Color.White else Cream) {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f)) {
+                    when (screen) {
+                        Screen.HOME -> HomeScreen(
+                            activeCat, query, favs, lastId,
+                            onCat = { activeCat = if (activeCat == it) "all" else it },
+                            onQuery = { query = it },
+                            onOpen = { openKalam(it) }
+                        )
+                        Screen.SETTINGS -> SettingsScreen(fontSize, onFont = { saveFont(it) })
+                        Screen.ABOUT -> AboutScreen()
+                        Screen.READ -> current?.let { d ->
+                            ReadScreen(
+                                d, fontSize, align, d.id in favs,
+                                onBack = { screen = Screen.HOME },
+                                onFont = { saveFont(it) },
+                                onAlign = { saveAlign(it) },
+                                onFav = { toggleFav(d.id) }
+                            )
+                        }
+                    }
+                }
+                if (screen != Screen.READ) {
+                    BottomBar(
+                        screen = screen,
+                        favActive = screen == Screen.HOME && activeCat == "fav",
+                        favCount = KALAM_DATA.count { it.id in favs },
+                        onNav = { nav ->
+                            when (nav) {
+                                "home" -> { screen = Screen.HOME; activeCat = "all"; query = "" }
+                                "fav" -> { screen = Screen.HOME; activeCat = "fav"; query = "" }
+                                "settings" -> screen = Screen.SETTINGS
+                                "about" -> screen = Screen.ABOUT
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BottomBar(screen: Screen, favActive: Boolean, favCount: Int, onNav: (String) -> Unit) {
+    Surface(color = CreamCard, shadowElevation = 8.dp) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceAround
+        ) {
+            NavItem("ہوم", Icons.Filled.Home, screen == Screen.HOME && !favActive, 0) { onNav("home") }
+            NavItem("پسندیدہ", Icons.Filled.Favorite, favActive, favCount) { onNav("fav") }
+            NavItem("Settings", Icons.Filled.Settings, screen == Screen.SETTINGS, 0) { onNav("settings") }
+            NavItem("تعارف", Icons.Filled.Info, screen == Screen.ABOUT, 0) { onNav("about") }
+        }
+    }
+}
+
+@Composable
+fun NavItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+            active: Boolean, badge: Int, onClick: () -> Unit) {
+    val tint = if (active) Emerald else Muted
+    Column(
+        Modifier.clip(RoundedCornerShape(14.dp))
+            .background(if (active) GoldLight.copy(alpha = 0.35f) else Color.Transparent)
+            .clickable { onClick() }.padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box {
+            Icon(icon, label, tint = tint, modifier = Modifier.size(24.dp))
+            if (badge > 0) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).size(16.dp)
+                        .background(Emerald, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) { Text("$badge", color = Color.White, fontSize = 10.sp, fontFamily = RobotoF) }
+            }
+        }
+        Text(label, color = tint, fontSize = 13.sp,
+            fontFamily = if (label == "Settings") RobotoF else Nastaliq,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+    }
+}
+
+@Composable
+fun HomeScreen(
+    activeCat: String, query: String, favs: Set<String>, lastId: String?,
+    onCat: (String) -> Unit, onQuery: (String) -> Unit, onOpen: (Kalam) -> Unit
+) {
+    val ctx = LocalContext.current
+    var voiceStatus by remember { mutableStateOf("") }
+    val voiceLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            val text = res.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()?.trim().orEmpty()
+            if (text.isNotEmpty()) { onQuery(text); voiceStatus = "تلاش: $text" }
+            else voiceStatus = "آواز نہیں آئی۔ مائیک کے قریب بول کر دوبارہ کوشش کریں۔"
+        }
+    }
+    fun startVoice() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ur-PK")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ur-PK")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "کلام کا عنوان، شاعر یا مصرع بولیں")
+        }
+        try { voiceLauncher.launch(intent) } catch (e: Exception) {
+            voiceStatus = "آواز سے تلاش اس فون میں نہیں ہو سکی۔ لکھ کر تلاش کر لیں۔"
+        }
+    }
+
+    val q = norm(query)
+    var items = KALAM_DATA.filter { d ->
+        when {
+            activeCat == "fav" && d.id !in favs -> false
+            activeCat != "all" && activeCat != "fav" && d.category != activeCat -> false
+            q.isEmpty() -> true
+            else -> norm(d.title).contains(q) || norm(d.poet).contains(q) ||
+                norm(d.text).contains(q) || norm(d.arabic).contains(q)
+        }
+    }
+    if (activeCat == "all" && q.isEmpty()) items = items.reversed()
+    val listTitle = when {
+        query.isNotEmpty() -> "تلاش کا نتیجہ"
+        activeCat == "all" -> "تازہ کلام"
+        activeCat == "fav" -> "پسندیدہ کلام"
+        else -> catLabel(activeCat)
+    }
+    val last = KALAM_DATA.firstOrNull { it.id == lastId }
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.ic_app), null,
+                    Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)))
+                Spacer(Modifier.width(10.dp))
+                Text("بہارِ کلام", fontFamily = AslamName, fontSize = 34.sp, color = Emerald)
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier.clip(RoundedCornerShape(50.dp))
+                        .background(Emerald).padding(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Text("کل کلام ${KALAM_DATA.size}", color = Color.White,
+                        fontFamily = Nastaliq, fontSize = 14.sp)
+                }
+            }
+        }
+        item {
+            OutlinedTextField(
+                value = query, onValueChange = onQuery, singleLine = true,
+                placeholder = {
+                    Text("عنوان، شاعر یا مصرع تلاش کریں…", fontFamily = Nastaliq, color = Muted)
+                },
+                leadingIcon = { Icon(Icons.Filled.Search, null, tint = Emerald) },
+                trailingIcon = {
+                    Row {
+                        if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) {
+                            Icon(Icons.Filled.Close, "تلاش صاف کریں", tint = Muted)
+                        }
+                        IconButton(onClick = { startVoice() }) {
+                            Icon(Icons.Filled.Mic, "آواز سے تلاش کریں", tint = Emerald)
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = CreamCard, unfocusedContainerColor = CreamCard,
+                    focusedBorderColor = Gold, unfocusedBorderColor = Line,
+                    focusedTextColor = Ink, unfocusedTextColor = Ink
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (voiceStatus.isNotEmpty()) {
+                Text(voiceStatus, fontFamily = Nastaliq, fontSize = 14.sp, color = GoldInk,
+                    modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+        if (last != null && query.isEmpty() && activeCat == "all") {
+            item {
+                Card(
+                    onClick = { onOpen(last) }, shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = CreamCard),
+                    modifier = Modifier.fillMaxWidth().border(1.dp, Line, RoundedCornerShape(20.dp))
+                ) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.MenuBook, null, tint = Emerald, modifier = Modifier.size(30.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("وہیں سے آگے پڑھیں", fontFamily = Nastaliq,
+                                fontSize = 13.sp, color = GoldInk)
+                            Text(last.title, fontFamily = Nastaliq, fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp, color = Ink)
+                            Text(catLabel(last.category) +
+                                if (last.poet.isNotEmpty()) " · ${last.poet}" else "",
+                                fontFamily = Nastaliq, fontSize = 13.sp, color = Muted)
+                        }
+                        Text("‹", fontSize = 26.sp, color = Gold)
+                    }
+                }
+            }
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SECTIONS.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { (key, label) ->
+                            val count = KALAM_DATA.count { it.category == key }
+                            val active = activeCat == key
+                            Box(
+                                Modifier.weight(1f).heightIn(min = 58.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (active) Emerald else CreamCard)
+                                    .border(1.dp, if (active) Emerald else Line, RoundedCornerShape(16.dp))
+                                    .clickable { onCat(key) }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(label, fontFamily = Nastaliq, fontSize = 17.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (active) Color.White else Emerald)
+                                    Text("$count", fontFamily = RobotoF, fontSize = 12.sp,
+                                        color = if (active) GoldLight else GoldInk)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(listTitle, fontFamily = Nastaliq, fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp, color = Emerald)
+                Spacer(Modifier.weight(1f))
+                Text("${items.size}", fontFamily = RobotoF, fontSize = 14.sp, color = GoldInk)
+            }
+        }
+        if (items.isEmpty()) {
+            item {
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(if (activeCat == "fav" && query.isEmpty()) "♡" else "✦",
+                        fontSize = 34.sp, color = Gold)
+                    Text(
+                        when {
+                            query.isNotEmpty() -> "کچھ نہیں ملا"
+                            activeCat == "fav" -> "پسندیدہ خالی ہے"
+                            else -> "${catLabel(activeCat)} میں ابھی کلام شامل نہیں ہوا"
+                        },
+                        fontFamily = Nastaliq, fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp, color = Ink, textAlign = TextAlign.Center
+                    )
+                    Text(
+                        when {
+                            query.isNotEmpty() -> "تلاش کا لفظ بدل کر دیکھیں، یا تلاش صاف کر دیں۔"
+                            activeCat == "fav" ->
+                                "کسی کلام کو کھول کر پسندیدہ کا بٹن دبائیں، وہ یہاں محفوظ ہو جائے گا۔"
+                            else -> "کلام شامل ہوتے ہی اسی حصے میں نظر آئے گا، ان شاء اللہ۔"
+                        },
+                        fontFamily = Nastaliq, fontSize = 14.sp, color = Muted,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+        items(items, key = { it.id }) { d ->
+            Card(
+                onClick = { onOpen(d) }, shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = CreamCard),
+                modifier = Modifier.fillMaxWidth().border(1.dp, Line, RoundedCornerShape(20.dp))
+            ) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(d.title, fontFamily = Nastaliq, fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp, color = Ink)
+                        if (firstLine(d).isNotEmpty())
+                            Text(firstLine(d), fontFamily = PdmsKalam, fontSize = 15.sp, color = Muted)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.clip(RoundedCornerShape(50.dp))
+                                    .background(GoldLight.copy(alpha = 0.4f))
+                                    .padding(horizontal = 10.dp, vertical = 2.dp)
+                            ) {
+                                Text(catLabel(d.category), fontFamily = Nastaliq,
+                                    fontSize = 12.sp, color = GoldInk)
+                            }
+                            if (d.poet.isNotEmpty()) {
+                                Spacer(Modifier.width(8.dp))
+                                Text(d.poet, fontFamily = Nastaliq, fontSize = 13.sp, color = Muted)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text("${verseCount(d)} مصرعے", fontFamily = Nastaliq,
+                                fontSize = 12.sp, color = Muted)
+                        }
+                    }
+                    if (d.id in favs)
+                        Icon(Icons.Filled.Favorite, "پسندیدہ", tint = Gold,
+                            modifier = Modifier.size(20.dp))
+                    Text("‹", fontSize = 26.sp, color = Gold)
+                }
+            }
+        }
+        item {
+            Text("Designed by Hafiz Mohsin Salfi", fontFamily = RobotoF, fontSize = 12.sp,
+                color = Muted, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp))
+        }
+    }
+}
+
+fun kalamPlainText(d: Kalam): String = listOf(
+    d.title,
+    if (d.poet.isNotEmpty()) "شاعر: ${d.poet}" else "",
+    d.arabic, d.text, "— بہارِ کلام"
+).filter { it.isNotEmpty() }.joinToString("\n\n")
+
+@Composable
+fun ReadScreen(
+    d: Kalam, fontSize: Int, align: String, isFav: Boolean,
+    onBack: () -> Unit, onFont: (Int) -> Unit, onAlign: (String) -> Unit, onFav: () -> Unit
+) {
+    val ctx = LocalContext.current
+    var chrome by remember { mutableStateOf(true) }
+    val textAlign = when (align) {
+        "right" -> TextAlign.Right
+        "left" -> TextAlign.Left
+        else -> TextAlign.Center
+    }
+    Column(Modifier.fillMaxSize().background(Color.White)) {
+        if (chrome) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(50.dp)).background(Cream)
+                        .border(1.dp, Line, RoundedCornerShape(50.dp))
+                        .clickable { onBack() }.padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Emerald,
+                            modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("واپس", fontFamily = Nastaliq, fontSize = 15.sp, color = Emerald)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Text(catLabel(d.category), fontFamily = Nastaliq, fontSize = 15.sp, color = GoldInk)
+            }
+        }
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState())
+                .clickable { chrome = !chrome }
+                .padding(horizontal = 22.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(d.title, fontFamily = Nastaliq, fontWeight = FontWeight.Bold,
+                fontSize = 26.sp, lineHeight = 44.sp, color = Color.Black,
+                textAlign = TextAlign.Center)
+            if (d.poet.isNotEmpty())
+                Text(d.poet, fontFamily = Nastaliq, fontSize = 16.sp, color = Muted,
+                    textAlign = TextAlign.Center)
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f).height(1.dp).background(GoldLight))
+                Text("  ✦  ", color = Gold, fontSize = 16.sp)
+                Box(Modifier.weight(1f).height(1.dp).background(GoldLight))
+            }
+            if (d.arabic.isNotEmpty()) {
+                Text(d.arabic, fontFamily = NaskhArabic, fontSize = (fontSize + 2).sp,
+                    lineHeight = (fontSize * 2).sp, color = Color.Black, textAlign = textAlign,
+                    modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(14.dp))
+            }
+            val stanzas = d.text.split(Regex("\n\\s*\n")).map { it.trim() }.filter { it.isNotEmpty() }
+            stanzas.forEachIndexed { i, stanza ->
+                if (i > 0) Spacer(Modifier.height(22.dp))
+                stanza.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
+                    Text(line, fontFamily = PdmsKalam, fontSize = fontSize.sp,
+                        lineHeight = (fontSize * 2).sp, color = Color.Black,
+                        textAlign = textAlign, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            Spacer(Modifier.height(26.dp))
+            Text("✦", color = Gold, fontSize = 20.sp)
+            if (chrome) {
+                Spacer(Modifier.height(14.dp))
+                Text("اسکرین چھوئیں تو بٹن چھپ جائیں گے، صرف کلام رہے گا",
+                    fontFamily = Nastaliq, fontSize = 12.sp, color = Muted,
+                    textAlign = TextAlign.Center)
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+        if (chrome) {
+            Surface(color = CreamCard, shadowElevation = 8.dp) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                onFav()
+                                Toast.makeText(ctx,
+                                    if (isFav) "پسندیدہ سے ہٹا دیا گیا" else "پسندیدہ میں شامل ہو گیا",
+                                    Toast.LENGTH_SHORT).show()
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isFav) Gold else Emerald),
+                            shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(if (isFav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("پسندیدہ", fontFamily = Nastaliq, fontSize = 15.sp)
+                        }
+                        Button(
+                            onClick = {
+                                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE)
+                                    as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("kalam", kalamPlainText(d)))
+                                Toast.makeText(ctx, "کاپی ہو گیا", Toast.LENGTH_SHORT).show()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Emerald),
+                            shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.ContentCopy, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("کاپی", fontFamily = Nastaliq, fontSize = 15.sp)
+                        }
+                        Button(
+                            onClick = {
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, d.title)
+                                    putExtra(Intent.EXTRA_TEXT, kalamPlainText(d))
+                                }
+                                ctx.startActivity(Intent.createChooser(send, d.title))
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Gold, contentColor = EmeraldDeep),
+                            shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.Share, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("شیئر", fontFamily = Nastaliq, fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { onFont(fontSize - 1) }) {
+                                Text("−", fontSize = 24.sp, color = Emerald)
+                            }
+                            Text("$fontSize", fontFamily = RobotoF, fontSize = 15.sp, color = Ink)
+                            IconButton(onClick = { onFont(fontSize + 1) }) {
+                                Text("+", fontSize = 22.sp, color = Emerald)
+                            }
+                        }
+                        Row {
+                            AlignBtn(Icons.AutoMirrored.Filled.FormatAlignRight, align == "right") { onAlign("right") }
+                            AlignBtn(Icons.Filled.FormatAlignCenter, align == "center") { onAlign("center") }
+                            AlignBtn(Icons.AutoMirrored.Filled.FormatAlignLeft, align == "left") { onAlign("left") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AlignBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, active: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(10.dp))
+            .background(if (active) Emerald else Color.Transparent)
+            .clickable { onClick() }.padding(8.dp)
+    ) { Icon(icon, null, tint = if (active) Color.White else Emerald, modifier = Modifier.size(22.dp)) }
+}
+
+@Composable
+fun SettingsScreen(fontSize: Int, onFont: (Int) -> Unit) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text("Settings", fontFamily = RobotoF, fontWeight = FontWeight.Bold,
+                fontSize = 26.sp, color = Emerald)
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = CreamCard),
+                modifier = Modifier.fillMaxWidth().border(1.dp, Line, RoundedCornerShape(20.dp))
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Font Size", fontFamily = RobotoF, fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp, color = Ink)
+                    Text("Change the text size on the reading page.",
+                        fontFamily = RobotoF, fontSize = 14.sp, color = Muted)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(onClick = { onFont(fontSize - 1) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Emerald),
+                            shape = RoundedCornerShape(12.dp)) { Text("−", fontSize = 20.sp) }
+                        Text("Font $fontSize", fontFamily = RobotoF, fontSize = 16.sp, color = Ink)
+                        Button(onClick = { onFont(fontSize + 1) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Emerald),
+                            shape = RoundedCornerShape(12.dp)) { Text("+", fontSize = 20.sp) }
+                    }
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                .background(Cream).padding(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("بہارِ کلام", fontFamily = AslamName,
+                                fontSize = (fontSize * 1.15).sp, color = Emerald)
+                            Text("حمد · نعت · منقبت · نظم · کلام · رباعی",
+                                fontFamily = Nastaliq,
+                                fontSize = maxOf(13, (fontSize * 0.62).toInt()).sp, color = Muted)
+                        }
+                    }
+                }
+            }
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = CreamCard),
+                modifier = Modifier.fillMaxWidth().border(1.dp, Line, RoundedCornerShape(20.dp))
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("App", fontFamily = RobotoF, fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp, color = Ink)
+                    Text("Your favourite kalam is saved on this phone.",
+                        fontFamily = RobotoF, fontSize = 14.sp, color = Muted)
+                    Text("Version 1.0", fontFamily = RobotoF, fontSize = 14.sp, color = GoldInk)
+                }
+            }
+            Text("Designed by Hafiz Mohsin Salfi", fontFamily = RobotoF, fontSize = 12.sp,
+                color = Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+fun AboutScreen() {
+    val ctx = LocalContext.current
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("تعارف", fontFamily = Nastaliq, fontWeight = FontWeight.Bold,
+            fontSize = 26.sp, color = Emerald)
+        Card(
+            shape = RoundedCornerShape(30.dp),
+            colors = CardDefaults.cardColors(containerColor = CreamCard),
+            modifier = Modifier.fillMaxWidth().border(1.dp, Line, RoundedCornerShape(30.dp))
+        ) {
+            Column {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(Brush.radialGradient(
+                            listOf(EmeraldLight, Emerald, EmeraldDeep)))
+                        .padding(horizontal = 24.dp, vertical = 30.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        Modifier.size(128.dp).clip(RoundedCornerShape(40.dp))
+                            .background(GoldLight.copy(alpha = 0.18f))
+                            .border(1.5.dp, GoldLight, RoundedCornerShape(40.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(painterResource(R.drawable.ic_app), "بہارِ کلام آئیکن",
+                            Modifier.size(104.dp).clip(RoundedCornerShape(32.dp)))
+                    }
+                    Text("بہارِ کلام", fontFamily = AslamName, fontSize = 52.sp, color = Color.White)
+                    Row(
+                        Modifier.fillMaxWidth(0.7f).padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.weight(1f).height(1.dp)
+                            .background(Brush.horizontalGradient(listOf(Color.Transparent, GoldLight))))
+                        Box(Modifier.size(7.dp).background(GoldLight, CircleShape))
+                        Box(Modifier.weight(1f).height(1.dp)
+                            .background(Brush.horizontalGradient(listOf(GoldLight, Color.Transparent))))
+                    }
+                    Text("حمد، نعت، منقبت، نظم، کلام اور رباعی کا منتخب مجموعہ",
+                        fontFamily = Nastaliq, fontSize = 16.sp, color = Color(0xFFF3E9CF),
+                        textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(18.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        AboutStat("${KALAM_DATA.size}", "کل کلام")
+                        AboutStat("${SECTIONS.size}", "حصے")
+                    }
+                }
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Cream),
+                        modifier = Modifier.fillMaxWidth().border(1.dp, Line, RoundedCornerShape(20.dp))
+                    ) {
+                        Column(Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("رابطہ", fontFamily = Nastaliq, fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp, color = Emerald)
+                            Text("ایپ میں کوئی مسئلہ ہو، کوئی غلطی نظر آئے یا کوئی تجویز ہو تو براہِ کرم اس نمبر پر بتا دیں:",
+                                fontFamily = Nastaliq, fontSize = 14.sp, color = Ink)
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text("+92 325 6773578", fontFamily = RobotoF,
+                                    fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Emerald,
+                                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                            }
+                            Row(Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = {
+                                        try {
+                                            ctx.startActivity(Intent(Intent.ACTION_VIEW,
+                                                Uri.parse("https://wa.me/923256773578")))
+                                        } catch (e: Exception) {
+                                            Toast.makeText(ctx, "واٹس ایپ نہیں کھل سکا",
+                                                Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Emerald),
+                                    shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)
+                                ) { Text("واٹس ایپ", fontFamily = Nastaliq, fontSize = 15.sp) }
+                                Button(
+                                    onClick = {
+                                        try {
+                                            ctx.startActivity(Intent(Intent.ACTION_DIAL,
+                                                Uri.parse("tel:+923256773578")))
+                                        } catch (e: Exception) { }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Gold, contentColor = EmeraldDeep),
+                                    shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Filled.Call, null, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("کال کریں", fontFamily = Nastaliq, fontSize = 15.sp)
+                                }
+                            }
+                        }
+                    }
+                    Text("Designed by Hafiz Mohsin Salfi", fontFamily = RobotoF,
+                        fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Emerald,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text("mohsinsaleem412@gmail.com", fontFamily = RobotoF, fontSize = 13.sp,
+                            color = GoldInk, textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                try {
+                                    ctx.startActivity(Intent(Intent.ACTION_SENDTO,
+                                        Uri.parse("mailto:mohsinsaleem412@gmail.com")))
+                                } catch (e: Exception) { }
+                            })
+                    }
+                    Text("Version 1.0", fontFamily = RobotoF, fontSize = 12.sp, color = Muted,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AboutStat(value: String, label: String) {
+    Column(
+        Modifier.clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.10f))
+            .border(1.dp, GoldLight.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 26.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(value, fontFamily = RobotoF, fontWeight = FontWeight.Bold,
+            fontSize = 22.sp, color = Color.White)
+        Text(label, fontFamily = Nastaliq, fontSize = 13.sp, color = Color(0xFFF3E9CF))
+    }
+}
