@@ -67,6 +67,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -87,6 +88,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 // ---------- colours (web v20.7 cream / emerald / gold) ----------
 val Cream = Color(0xFFFAF3E3)
@@ -117,7 +125,15 @@ val RobotoF = FontFamily(
     Font(R.font.roboto_bold, FontWeight.Bold)
 )
 
-// ---------- data (exact copy of web data.js — only 1 naat) ----------
+// ---------- data ----------
+// Kalam lives on GitHub (data/kalam.json in the Quran-Kareem repo).
+// On launch the app fetches it natively (no browser/WebView), caches it on
+// the phone, and offline shows the cache. Before the first successful
+// fetch (or if anything fails) it shows BUNDLED_KALAM below — the exact
+// same 1 naat that is also in data/kalam.json.
+const val KALAM_JSON_URL =
+    "https://raw.githubusercontent.com/mohsinsaleem412/Quran-Kareem/main/data/kalam.json"
+private const val KALAM_CACHE_FILE = "kalam-cache.json"
 data class Kalam(
     val id: String, val category: String, val title: String,
     val poet: String, val arabic: String, val text: String
@@ -130,7 +146,7 @@ val SECTIONS = listOf(
 fun catLabel(k: String) = SECTIONS.firstOrNull { it.first == k }?.second
     ?: if (k == "fav") "پسندیدہ" else k
 
-val KALAM_DATA = listOf(
+val BUNDLED_KALAM = listOf(
     Kalam(
         id = "naat-1",
         category = "naat",
@@ -156,6 +172,98 @@ val KALAM_DATA = listOf(
 اللہ سے بھی ملاتا ہے، محمد نام ایسا ہے"""
     )
 )
+
+/**
+ * Parse kalam JSON. Accepted shapes:
+ *   { "kalam": [ {id, category, title, poet, arabic, text}, ... ] }
+ *   [ {id, category, title, poet, arabic, text}, ... ]
+ * Entries without text are skipped; a missing id/title is filled in,
+ * so one small mistake in the file does not break the whole list.
+ */
+fun parseKalamJson(raw: String): List<Kalam> {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return emptyList()
+    val array: JSONArray = if (trimmed.startsWith("[")) {
+        JSONArray(trimmed)
+    } else {
+        val obj = JSONObject(trimmed)
+        obj.optJSONArray("kalam") ?: obj.optJSONArray("items")
+            ?: obj.optJSONArray("data") ?: return emptyList()
+    }
+    val result = mutableListOf<Kalam>()
+    val seenIds = mutableSetOf<String>()
+    for (i in 0 until array.length()) {
+        val o = array.optJSONObject(i) ?: continue
+        val text = o.optString("text").trim()
+        if (text.isEmpty()) continue
+        var id = o.optString("id").trim().ifEmpty { "kalam-${i + 1}" }
+        var suffix = 2
+        while (id in seenIds) { id = "${o.optString("id").trim()}-${suffix++}" }
+        seenIds += id
+        val category = o.optString("category").trim().lowercase().ifEmpty { "kalam" }
+        val title = o.optString("title").trim().ifEmpty {
+            text.split("\n").map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: ""
+        }
+        result += Kalam(
+            id = id,
+            category = category,
+            title = title,
+            poet = o.optString("poet").trim(),
+            arabic = o.optString("arabic").trim(),
+            text = text
+        )
+    }
+    return result
+}
+
+/** Last fetched list from the phone cache, else the bundled naat. */
+fun loadCachedKalam(ctx: Context): List<Kalam> {
+    return try {
+        val file = File(ctx.filesDir, KALAM_CACHE_FILE)
+        if (file.exists()) {
+            parseKalamJson(file.readText(Charsets.UTF_8))
+                .ifEmpty { BUNDLED_KALAM }
+        } else BUNDLED_KALAM
+    } catch (e: Exception) {
+        BUNDLED_KALAM
+    }
+}
+
+/**
+ * Fetch the newest kalam from GitHub and save it to the cache.
+ * Returns the fresh list, or null when offline / anything fails —
+ * in that case the app keeps showing cache (or bundled) silently.
+ * Call from a background dispatcher only.
+ */
+fun fetchKalamFromGitHub(ctx: Context): List<Kalam>? {
+    var conn: HttpURLConnection? = null
+    return try {
+        // ?t=… skips GitHub's few-minutes CDN cache so new kalam shows fast.
+        conn = URL("$KALAM_JSON_URL?t=${System.currentTimeMillis()}")
+            .openConnection() as HttpURLConnection
+        conn.connectTimeout = 8_000
+        conn.readTimeout = 10_000
+        conn.setRequestProperty("Accept", "application/json")
+        conn.setRequestProperty("User-Agent", "BaharKalam-Android")
+        if (conn.responseCode != HttpURLConnection.HTTP_OK) return null
+        val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+        val fresh = parseKalamJson(raw)
+        if (fresh.isEmpty()) return null
+        // Save atomically: write temp file, then replace the cache.
+        val cache = File(ctx.filesDir, KALAM_CACHE_FILE)
+        val tmp = File(ctx.filesDir, "$KALAM_CACHE_FILE.tmp")
+        tmp.writeText(raw, Charsets.UTF_8)
+        if (!tmp.renameTo(cache)) {
+            tmp.copyTo(cache, overwrite = true)
+            tmp.delete()
+        }
+        fresh
+    } catch (e: Exception) {
+        null
+    } finally {
+        conn?.disconnect()
+    }
+}
 
 fun norm(s: String): String = s
     .replace(Regex("[ً-ٰٟـ‌]"), "")
@@ -201,6 +309,12 @@ fun BaharApp() {
         mutableStateOf(prefs.getStringSet("favs", emptySet())?.toSet() ?: emptySet())
     }
     var lastId by remember { mutableStateOf(prefs.getString("last", null)) }
+    // Show cache (or bundled naat) instantly, then refresh from GitHub.
+    var kalamList by remember { mutableStateOf(loadCachedKalam(ctx)) }
+    LaunchedEffect(Unit) {
+        val fresh = withContext(Dispatchers.IO) { fetchKalamFromGitHub(ctx) }
+        if (fresh != null) kalamList = fresh
+    }
 
     fun saveFont(v: Int) { fontSize = v.coerceIn(12, 40); prefs.edit().putInt("font", fontSize).apply() }
     fun saveAlign(v: String) { align = v; prefs.edit().putString("align", v).apply() }
@@ -222,13 +336,13 @@ fun BaharApp() {
                 Box(Modifier.weight(1f)) {
                     when (screen) {
                         Screen.HOME -> HomeScreen(
-                            activeCat, query, favs, lastId,
+                            kalamList, activeCat, query, favs, lastId,
                             onCat = { activeCat = if (activeCat == it) "all" else it },
                             onQuery = { query = it },
                             onOpen = { openKalam(it) }
                         )
                         Screen.SETTINGS -> SettingsScreen(fontSize, onFont = { saveFont(it) })
-                        Screen.ABOUT -> AboutScreen()
+                        Screen.ABOUT -> AboutScreen(kalamList)
                         Screen.READ -> current?.let { d ->
                             ReadScreen(
                                 d, fontSize, align, d.id in favs,
@@ -244,7 +358,7 @@ fun BaharApp() {
                     BottomBar(
                         screen = screen,
                         favActive = screen == Screen.HOME && activeCat == "fav",
-                        favCount = KALAM_DATA.count { it.id in favs },
+                        favCount = kalamList.count { it.id in favs },
                         onNav = { nav ->
                             when (nav) {
                                 "home" -> { screen = Screen.HOME; activeCat = "all"; query = "" }
@@ -303,7 +417,7 @@ fun NavItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector
 
 @Composable
 fun HomeScreen(
-    activeCat: String, query: String, favs: Set<String>, lastId: String?,
+    kalamList: List<Kalam>, activeCat: String, query: String, favs: Set<String>, lastId: String?,
     onCat: (String) -> Unit, onQuery: (String) -> Unit, onOpen: (Kalam) -> Unit
 ) {
     val ctx = LocalContext.current
@@ -332,7 +446,7 @@ fun HomeScreen(
     }
 
     val q = norm(query)
-    var items = KALAM_DATA.filter { d ->
+    var items = kalamList.filter { d ->
         when {
             activeCat == "fav" && d.id !in favs -> false
             activeCat != "all" && activeCat != "fav" && d.category != activeCat -> false
@@ -348,7 +462,7 @@ fun HomeScreen(
         activeCat == "fav" -> "پسندیدہ کلام"
         else -> catLabel(activeCat)
     }
-    val last = KALAM_DATA.firstOrNull { it.id == lastId }
+    val last = kalamList.firstOrNull { it.id == lastId }
 
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -366,7 +480,7 @@ fun HomeScreen(
                     Modifier.clip(RoundedCornerShape(50.dp))
                         .background(Emerald).padding(horizontal = 14.dp, vertical = 6.dp)
                 ) {
-                    Text("کل کلام ${KALAM_DATA.size}", color = Color.White,
+                    Text("کل کلام ${kalamList.size}", color = Color.White,
                         fontFamily = Nastaliq, fontSize = 14.sp)
                 }
             }
@@ -430,7 +544,7 @@ fun HomeScreen(
                 SECTIONS.chunked(3).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         row.forEach { (key, label) ->
-                            val count = KALAM_DATA.count { it.category == key }
+                            val count = kalamList.count { it.category == key }
                             val active = activeCat == key
                             Box(
                                 Modifier.weight(1f).heightIn(min = 58.dp)
@@ -768,7 +882,7 @@ fun SettingsScreen(fontSize: Int, onFont: (Int) -> Unit) {
                         fontSize = 18.sp, color = Ink)
                     Text("Your favourite kalam is saved on this phone.",
                         fontFamily = RobotoF, fontSize = 14.sp, color = Muted)
-                    Text("Version 1.0", fontFamily = RobotoF, fontSize = 14.sp, color = GoldInk)
+                    Text("Version 1.1", fontFamily = RobotoF, fontSize = 14.sp, color = GoldInk)
                 }
             }
             Text("Designed by Hafiz Mohsin Salfi", fontFamily = RobotoF, fontSize = 12.sp,
@@ -778,7 +892,7 @@ fun SettingsScreen(fontSize: Int, onFont: (Int) -> Unit) {
 }
 
 @Composable
-fun AboutScreen() {
+fun AboutScreen(kalamList: List<Kalam>) {
     val ctx = LocalContext.current
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -824,7 +938,7 @@ fun AboutScreen() {
                         textAlign = TextAlign.Center)
                     Spacer(Modifier.height(18.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        AboutStat("${KALAM_DATA.size}", "کل کلام")
+                        AboutStat("${kalamList.size}", "کل کلام")
                         AboutStat("${SECTIONS.size}", "حصے")
                     }
                 }
@@ -891,7 +1005,7 @@ fun AboutScreen() {
                                 } catch (e: Exception) { }
                             })
                     }
-                    Text("Version 1.0", fontFamily = RobotoF, fontSize = 12.sp, color = Muted,
+                    Text("Version 1.1", fontFamily = RobotoF, fontSize = 12.sp, color = Muted,
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
             }
