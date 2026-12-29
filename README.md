@@ -14,7 +14,7 @@ favourites, font size 12–40, text alignment, copy/share.
 ایپ خود ڈیٹا fetch کرتی ہے، جیسے Firebase والی ایپس کرتی ہیں):
 
 ```
-https://raw.githubusercontent.com/mohsinsaleem412/Quran-Kareem/main/data/kalam.json
+https://raw.githubusercontent.com/mohsinsaleem412/Bahar-Kalam/main/data/kalam.json
 ```
 
 - نیا کلام ڈالنے کے لیے صرف اسی repository میں **`data/kalam.json`** فائل
@@ -26,7 +26,7 @@ https://raw.githubusercontent.com/mohsinsaleem412/Quran-Kareem/main/data/kalam.j
 
 ### طریقہ (موبائل/کمپیوٹر سے GitHub پر)
 
-1. GitHub پر repository `mohsinsaleem412/Quran-Kareem` کھولیں۔
+1. GitHub پر repository `mohsinsaleem412/Bahar-Kalam` کھولیں۔
 2. `data` فولڈر → `kalam.json` فائل کھولیں → پنسل (Edit) کا نشان دبائیں۔
 3. نیچے والے نمونے جیسا ایک نیا block شامل کریں۔ پچھلے block کے آخر میں
    **comma `,`** لگانا نہ بھولیں۔
@@ -76,7 +76,7 @@ https://raw.githubusercontent.com/mohsinsaleem412/Quran-Kareem/main/data/kalam.j
 Commit کر دیں۔
 
 ## Build (GitHub Actions)
-This project goes into the SAME Quran-Kareem repository, replacing the app code.
+This project goes into the SAME Bahar-Kalam repository, replacing the app code.
 The 4 secrets already in that repo stay as they are — same key:
 `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS` (= upload), `KEY_PASSWORD`.
 Then run **Actions → Build Google Play AAB → Run workflow**.

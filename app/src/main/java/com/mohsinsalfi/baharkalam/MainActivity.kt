@@ -126,13 +126,13 @@ val RobotoF = FontFamily(
 )
 
 // ---------- data ----------
-// Kalam lives on GitHub (data/kalam.json in the Quran-Kareem repo).
+// Kalam lives on GitHub (data/kalam.json in the Bahar-Kalam repo).
 // On launch the app fetches it natively (no browser/WebView), caches it on
 // the phone, and offline shows the cache. Before the first successful
 // fetch (or if anything fails) it shows BUNDLED_KALAM below — the exact
 // same 1 naat that is also in data/kalam.json.
 const val KALAM_JSON_URL =
-    "https://raw.githubusercontent.com/mohsinsaleem412/Quran-Kareem/main/data/kalam.json"
+    "https://raw.githubusercontent.com/mohsinsaleem412/Bahar-Kalam/main/data/kalam.json"
 private const val KALAM_CACHE_FILE = "kalam-cache.json"
 data class Kalam(
     val id: String, val category: String, val title: String,
