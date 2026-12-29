@@ -111,7 +111,7 @@ import org.json.JSONObject
 // App version — Mohsin's rule: every update +0.1 (1.1 -> 1.2 -> ... -> 1.9 -> 2.0).
 // This MUST match versionName in app/build.gradle.kts, so the APK version
 // and the version shown in Settings/About are always the same.
-const val APP_VERSION = "1.5"
+const val APP_VERSION = "1.6"
 
 // ---------- colours (web v20.7 cream / emerald / gold) ----------
 val Cream = Color(0xFFFAF3E3)
@@ -322,7 +322,18 @@ class MainActivity : ComponentActivity() {
 fun BaharApp() {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("bahar", Context.MODE_PRIVATE) }
-    var screen by remember { mutableStateOf(Screen.HOME) }
+    // First launch only: show About once so a new user sees what the
+    // app has; afterwards open normally on Home.
+    var screen by remember {
+        mutableStateOf(
+            if (prefs.getBoolean("about_seen", false)) Screen.HOME else Screen.ABOUT
+        )
+    }
+    LaunchedEffect(Unit) {
+        if (!prefs.getBoolean("about_seen", false)) {
+            prefs.edit().putBoolean("about_seen", true).apply()
+        }
+    }
     var activeCat by remember { mutableStateOf("all") }
     var query by remember { mutableStateOf("") }
     var current by remember { mutableStateOf<Kalam?>(null) }
@@ -1008,64 +1019,54 @@ fun SettingsScreen(fontSize: Int, readingFont: String, onFont: (Int) -> Unit, on
                     Text("Font of the kalam text on the reading page only. " +
                         "The rest of the app stays the same.",
                         fontFamily = RobotoF, fontSize = 14.sp, color = Muted)
+                    // Small name boxes on top; one small preview below
+                    // showing بہارِ کلام in the selected font (like Font Size).
                     Row(Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         listOf(
-                            "pdms" to ("PDMS Kalam" to PdmsKalam),
-                            "nastaliq" to ("Nastaliq" to Nastaliq)
-                        ).forEach { (key, pair) ->
-                            val (label, family) = pair
+                            "pdms" to "PDMS Kalam",
+                            "nastaliq" to "Nastaliq"
+                        ).forEach { (key, label) ->
                             val active = readingFont == key
-                            Box(Modifier.weight(1f)) {
-                                Column(
-                                    Modifier.fillMaxWidth()
-                                        .shadow(if (active) 6.dp else 2.dp, RoundedCornerShape(18.dp))
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(
-                                            if (active) Brush.verticalGradient(
-                                                listOf(EmeraldLight, Emerald, EmeraldDeep))
-                                            else Brush.verticalGradient(
-                                                listOf(Color(0xFFFFFDF7), Cream))
-                                        )
-                                        .border(if (active) 1.5.dp else 1.dp,
-                                            if (active) Gold else Line,
-                                            RoundedCornerShape(18.dp))
-                                        .clickable { onReadingFont(key) }
-                                        .padding(horizontal = 10.dp, vertical = 14.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
+                            Box(
+                                Modifier.weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (active) Brush.verticalGradient(
+                                            listOf(EmeraldLight, Emerald, EmeraldDeep))
+                                        else Brush.verticalGradient(
+                                            listOf(Color(0xFFFFFDF7), Cream))
+                                    )
+                                    .border(if (active) 1.5.dp else 1.dp,
+                                        if (active) Gold else Line,
+                                        RoundedCornerShape(14.dp))
+                                    .clickable { onReadingFont(key) }
+                                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (active) {
+                                        Icon(Icons.Filled.Check, "Selected",
+                                            tint = GoldLight, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                    }
                                     Text(label, fontFamily = RobotoF,
                                         fontWeight = FontWeight.Bold, fontSize = 14.sp,
                                         color = if (active) Color.White else Ink)
-                                    Spacer(Modifier.height(8.dp))
-                                    Box(
-                                        Modifier.width(34.dp).height(2.dp)
-                                            .clip(RoundedCornerShape(2.dp))
-                                            .background(if (active) GoldLight else Gold)
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    CompositionLocalProvider(
-                                        LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                        Text("بہارِ کلام", fontFamily = family,
-                                            fontSize = 22.sp,
-                                            lineHeight = 38.sp,
-                                            color = if (active) GoldLight else Emerald,
-                                            textAlign = TextAlign.Center)
-                                    }
-                                }
-                                if (active) {
-                                    Box(
-                                        Modifier.align(Alignment.TopEnd)
-                                            .padding(8.dp).size(22.dp)
-                                            .background(Gold, CircleShape)
-                                            .border(1.dp, GoldLight, CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(Icons.Filled.Check, "Selected",
-                                            tint = EmeraldDeep, modifier = Modifier.size(14.dp))
-                                    }
                                 }
                             }
+                        }
+                    }
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                .background(Cream).padding(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("بہارِ کلام",
+                                fontFamily = if (readingFont == "nastaliq") Nastaliq else PdmsKalam,
+                                fontSize = 24.sp, lineHeight = 42.sp, color = Emerald,
+                                textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -1096,8 +1097,6 @@ fun AboutScreen(kalamList: List<Kalam>) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("تعارف", fontFamily = Nastaliq, fontWeight = FontWeight.Bold,
-            fontSize = 26.sp, color = Emerald)
         Card(
             shape = RoundedCornerShape(30.dp),
             colors = CardDefaults.cardColors(containerColor = CreamCard),
@@ -1122,7 +1121,7 @@ fun AboutScreen(kalamList: List<Kalam>) {
                     }
                     Text("بہارِ کلام", fontFamily = AslamName, fontSize = 52.sp, color = Color.White)
                     Row(
-                        Modifier.fillMaxWidth(0.7f).padding(vertical = 6.dp),
+                        Modifier.fillMaxWidth(0.7f).padding(top = 18.dp, bottom = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(Modifier.weight(1f).height(1.dp)
@@ -1130,14 +1129,6 @@ fun AboutScreen(kalamList: List<Kalam>) {
                         Box(Modifier.size(7.dp).background(GoldLight, CircleShape))
                         Box(Modifier.weight(1f).height(1.dp)
                             .background(Brush.horizontalGradient(listOf(GoldLight, Color.Transparent))))
-                    }
-                    Text("حمد، نعت، منقبت، نظم، کلام اور رباعی کا منتخب مجموعہ",
-                        fontFamily = Nastaliq, fontSize = 16.sp, color = Color(0xFFF3E9CF),
-                        textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(18.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        AboutStat("${kalamList.size}", "کل کلام")
-                        AboutStat("${SECTIONS.size}", "حصے")
                     }
                 }
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1148,17 +1139,27 @@ fun AboutScreen(kalamList: List<Kalam>) {
                     ) {
                         Column(Modifier.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("رابطہ", fontFamily = Nastaliq, fontWeight = FontWeight.Bold,
+                            Text("ایپ کا تعارف", fontFamily = NaskhArabic, fontWeight = FontWeight.Bold,
                                 fontSize = 18.sp, color = Emerald)
+                            Text("بہارِ کلام میں حمد، نعت، منقبت، نظم، کلام اور رباعی پڑھ سکتے ہیں۔ تلاش، پسندیدہ اور پڑھنے کے فونٹ و سائز کی سہولت موجود ہے، اور نیا کلام انٹرنیٹ چلنے پر خود ایپ میں آ جاتا ہے۔",
+                                fontFamily = NaskhArabic, fontSize = 15.sp, color = Ink, lineHeight = 26.sp)
+                            Text("رابطہ", fontFamily = NaskhArabic, fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp, color = Emerald)
+                            Text("اگر آپ اپنا کلام اس ایپ میں شامل کروانا چاہتے ہیں تو براہِ کرم نیچے دیے گئے نمبر پر رابطہ کریں، آپ کا کلام خوشی سے شامل کیا جائے گا۔",
+                                fontFamily = NaskhArabic, fontSize = 15.sp, color = Ink, lineHeight = 26.sp)
                             Text("ایپ میں کوئی مسئلہ ہو، کوئی غلطی نظر آئے یا کوئی تجویز ہو تو براہِ کرم اس نمبر پر بتا دیں:",
-                                fontFamily = Nastaliq, fontSize = 14.sp, color = Ink)
+                                fontFamily = NaskhArabic, fontSize = 15.sp, color = Ink, lineHeight = 26.sp)
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Text("+92 325 6773578", fontFamily = RobotoF,
                                     fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Emerald,
                                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                             }
-                            Row(Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(
+                                    10.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Button(
                                     onClick = {
                                         try {
@@ -1170,8 +1171,19 @@ fun AboutScreen(kalamList: List<Kalam>) {
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = Emerald),
-                                    shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)
-                                ) { Text("واٹس ایپ", fontFamily = Nastaliq, fontSize = 15.sp) }
+                                    shape = RoundedCornerShape(14.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(1f).height(56.dp)
+                                ) {
+                                    Text(
+                                        "واٹس ایپ",
+                                        fontFamily = PdmsKalam,
+                                        fontSize = 17.sp,
+                                        lineHeight = 20.sp,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
                                 Button(
                                     onClick = {
                                         try {
@@ -1181,11 +1193,18 @@ fun AboutScreen(kalamList: List<Kalam>) {
                                     },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = Gold, contentColor = EmeraldDeep),
-                                    shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)
+                                    shape = RoundedCornerShape(14.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(1f).height(56.dp)
                                 ) {
-                                    Icon(Icons.Filled.Call, null, modifier = Modifier.size(17.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("کال کریں", fontFamily = Nastaliq, fontSize = 15.sp)
+                                    Text(
+                                        "کال کریں",
+                                        fontFamily = PdmsKalam,
+                                        fontSize = 17.sp,
+                                        lineHeight = 20.sp,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
                                 }
                             }
                         }
@@ -1211,17 +1230,3 @@ fun AboutScreen(kalamList: List<Kalam>) {
     }
 }
 
-@Composable
-fun AboutStat(value: String, label: String) {
-    Column(
-        Modifier.clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.10f))
-            .border(1.dp, GoldLight.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-            .padding(horizontal = 26.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(value, fontFamily = RobotoF, fontWeight = FontWeight.Bold,
-            fontSize = 22.sp, color = Color.White)
-        Text(label, fontFamily = Nastaliq, fontSize = 13.sp, color = Color(0xFFF3E9CF))
-    }
-}
