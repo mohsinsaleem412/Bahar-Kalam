@@ -109,7 +109,7 @@ import org.json.JSONObject
 // App version — Mohsin's rule: every update +0.1 (1.1 -> 1.2 -> ... -> 1.9 -> 2.0).
 // This MUST match versionName in app/build.gradle.kts, so the APK version
 // and the version shown in Settings/About are always the same.
-const val APP_VERSION = "1.3"
+const val APP_VERSION = "1.4"
 
 // ---------- colours (web v20.7 cream / emerald / gold) ----------
 val Cream = Color(0xFFFAF3E3)
@@ -324,6 +324,11 @@ fun BaharApp() {
         mutableIntStateOf(prefs.getInt("font", 25).coerceIn(12, 40))
     }
     var align by remember { mutableStateOf(prefs.getString("align", "center") ?: "center") }
+    // Reading-page font only: "pdms" (default, as before) or "nastaliq"
+    // (Noto Nastaliq Urdu, the exact font the web PWA reading page uses).
+    var readingFont by remember {
+        mutableStateOf(prefs.getString("reading_font", "pdms") ?: "pdms")
+    }
     var favs by remember {
         mutableStateOf(prefs.getStringSet("favs", emptySet())?.toSet() ?: emptySet())
     }
@@ -355,6 +360,9 @@ fun BaharApp() {
 
     fun saveFont(v: Int) { fontSize = v.coerceIn(12, 40); prefs.edit().putInt("font", fontSize).apply() }
     fun saveAlign(v: String) { align = v; prefs.edit().putString("align", v).apply() }
+    fun saveReadingFont(v: String) {
+        readingFont = v; prefs.edit().putString("reading_font", v).apply()
+    }
     fun toggleFav(id: String) {
         favs = if (id in favs) favs - id else favs + id
         prefs.edit().putStringSet("favs", favs).apply()
@@ -388,11 +396,11 @@ fun BaharApp() {
                             onQuery = { query = it },
                             onOpen = { openKalam(it) }
                         )
-                        Screen.SETTINGS -> SettingsScreen(fontSize, onFont = { saveFont(it) })
+                        Screen.SETTINGS -> SettingsScreen(fontSize, readingFont, onFont = { saveFont(it) }, onReadingFont = { saveReadingFont(it) })
                         Screen.ABOUT -> AboutScreen(kalamList)
                         Screen.READ -> current?.let { d ->
                             ReadScreen(
-                                d, fontSize, align, d.id in favs,
+                                d, fontSize, align, readingFont, d.id in favs,
                                 onBack = { screen = Screen.HOME },
                                 onFont = { saveFont(it) },
                                 onAlign = { saveAlign(it) },
@@ -518,18 +526,29 @@ fun HomeScreen(
     ) {
         item {
             Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // Top white bar, same as web PWA: icon right, app name,
+            // light-gold pill کل کلام N (PDMS Kalam) on the left.
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xFFFFFDF7))
+                    .border(1.dp, Color(0xFFE5D9BE), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Image(painterResource(R.drawable.ic_app), null,
-                    Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)))
-                Spacer(Modifier.width(10.dp))
-                Text("بہارِ کلام", fontFamily = AslamName, fontSize = 34.sp, color = Emerald)
+                    Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)))
+                Spacer(Modifier.width(13.dp))
+                Text("بہارِ کلام", fontFamily = AslamName, fontSize = 35.sp, color = Emerald)
                 Spacer(Modifier.weight(1f))
                 Box(
                     Modifier.clip(RoundedCornerShape(50.dp))
-                        .background(Emerald).padding(horizontal = 14.dp, vertical = 6.dp)
+                        .background(Color(0xFFF1E3BC))
+                        .border(1.dp, Line, RoundedCornerShape(50.dp))
+                        .padding(horizontal = 14.dp, vertical = 5.dp)
                 ) {
-                    Text("کل کلام ${kalamList.size}", color = Color.White,
-                        fontFamily = Nastaliq, fontSize = 14.sp)
+                    Text("کل کلام ${kalamList.size}", color = Color(0xFF5C4712),
+                        fontFamily = PdmsKalam, fontSize = 14.sp)
                 }
             }
         }
@@ -588,27 +607,51 @@ fun HomeScreen(
             }
         }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Six section cards, same small style as web PWA v20.7:
+            // centred block max 308dp, 44dp high, PDMS Kalam label with
+            // a small count pill on its left.
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 SECTIONS.chunked(3).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier.width(308.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         row.forEach { (key, label) ->
                             val count = kalamList.count { it.category == key }
                             val active = activeCat == key
-                            Box(
-                                Modifier.weight(1f).heightIn(min = 58.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(if (active) Emerald else CreamCard)
-                                    .border(1.dp, if (active) Emerald else Line, RoundedCornerShape(16.dp))
+                            Row(
+                                Modifier.weight(1f).height(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (active) Color(0xFF175C3A) else Color(0xFFFFFDF7))
+                                    .border(1.dp,
+                                        if (active) Color(0xFF175C3A) else Color(0xFFE5D9BE),
+                                        RoundedCornerShape(12.dp))
                                     .clickable { onCat(key) }
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
                             ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(label, fontFamily = Nastaliq, fontSize = 17.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (active) Color.White else Emerald)
-                                    Text("$count", fontFamily = RobotoF, fontSize = 12.sp,
-                                        color = if (active) GoldLight else GoldInk)
+                                Text(label, fontFamily = PdmsKalam, fontSize = 15.5.sp,
+                                    color = if (active) Color(0xFFFFF8E7) else Color(0xFF2E2A20))
+                                Spacer(Modifier.width(5.dp))
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(7.dp))
+                                        .background(
+                                            if (active) Color.White.copy(alpha = 0.18f)
+                                            else Color(0xFFF1E3BC))
+                                        .border(1.dp,
+                                            if (active) Color.Transparent else Line,
+                                            RoundedCornerShape(7.dp))
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("$count", fontFamily = RobotoF, fontSize = 10.5.sp,
+                                        color = if (active) Color(0xFFFFF8E7)
+                                                else Color(0xFF5C4712))
                                 }
                             }
                         }
@@ -731,7 +774,7 @@ fun kalamPlainText(d: Kalam): String = listOf(
 
 @Composable
 fun ReadScreen(
-    d: Kalam, fontSize: Int, align: String, isFav: Boolean,
+    d: Kalam, fontSize: Int, align: String, readingFont: String, isFav: Boolean,
     onBack: () -> Unit, onFont: (Int) -> Unit, onAlign: (String) -> Unit, onFav: () -> Unit
 ) {
     val ctx = LocalContext.current
@@ -793,7 +836,11 @@ fun ReadScreen(
             stanzas.forEachIndexed { i, stanza ->
                 if (i > 0) Spacer(Modifier.height(22.dp))
                 stanza.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
-                    Text(line, fontFamily = PdmsKalam, fontSize = fontSize.sp,
+                    // Only the kalam text follows the Settings reading
+                    // font; the rest of the app font never changes.
+                    Text(line,
+                        fontFamily = if (readingFont == "nastaliq") Nastaliq else PdmsKalam,
+                        fontSize = fontSize.sp,
                         lineHeight = (fontSize * 2).sp, color = Color.Black,
                         textAlign = textAlign, modifier = Modifier.fillMaxWidth())
                 }
@@ -898,7 +945,7 @@ fun AlignBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, active: Bool
 }
 
 @Composable
-fun SettingsScreen(fontSize: Int, onFont: (Int) -> Unit) {
+fun SettingsScreen(fontSize: Int, readingFont: String, onFont: (Int) -> Unit, onReadingFont: (String) -> Unit) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -940,6 +987,50 @@ fun SettingsScreen(fontSize: Int, onFont: (Int) -> Unit) {
                             Text("حمد · نعت · منقبت · نظم · کلام · رباعی",
                                 fontFamily = Nastaliq,
                                 fontSize = maxOf(13, (fontSize * 0.62).toInt()).sp, color = Muted)
+                        }
+                    }
+                }
+            }
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = CreamCard),
+                modifier = Modifier.fillMaxWidth().border(1.dp, Line, RoundedCornerShape(20.dp))
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Reading Font", fontFamily = RobotoF, fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp, color = Ink)
+                    Text("Font of the kalam text on the reading page only. " +
+                        "The rest of the app stays the same.",
+                        fontFamily = RobotoF, fontSize = 14.sp, color = Muted)
+                    Row(Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        listOf(
+                            "pdms" to ("PDMS Kalam" to PdmsKalam),
+                            "nastaliq" to ("Nastaliq" to Nastaliq)
+                        ).forEach { (key, pair) ->
+                            val (label, family) = pair
+                            val active = readingFont == key
+                            Column(
+                                Modifier.weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (active) Emerald else Cream)
+                                    .border(1.dp, if (active) Emerald else Line,
+                                        RoundedCornerShape(14.dp))
+                                    .clickable { onReadingFont(key) }
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(label, fontFamily = RobotoF,
+                                    fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                                    color = if (active) Color.White else Ink)
+                                CompositionLocalProvider(
+                                    LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                    Text("دلوں سے غم مٹاتا ہے", fontFamily = family,
+                                        fontSize = 16.sp,
+                                        color = if (active) GoldLight else Emerald,
+                                        textAlign = TextAlign.Center)
+                                }
+                            }
                         }
                     }
                 }

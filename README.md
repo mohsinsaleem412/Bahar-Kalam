@@ -6,7 +6,7 @@ Six sections: حمد، نعت، منقبت، نظم، کلام، رباعی. Sea
 favourites, font size 12–40, text alignment, copy/share.
 
 - Package: `com.mohsinsalfi.baharkalam`
-- Version: 1.3 (versionCode 4) — ہر اپڈیٹ پر ورژن +0.1 بڑھے گا (1.9 کے بعد 2.0)؛ APK کا ورژن اور ایپ کے اندر Settings/About کا ورژن ہمیشہ ایک ہی ہوگا۔
+- Version: 1.4 (versionCode 5) — ہر اپڈیٹ پر ورژن +0.1 بڑھے گا (1.9 کے بعد 2.0)؛ APK کا ورژن اور ایپ کے اندر Settings/About کا ورژن ہمیشہ ایک ہی ہوگا۔
 
 ## نیا کلام کیسے شامل کریں — How to add new kalam (GitHub سے)
 
