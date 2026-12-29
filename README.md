@@ -6,7 +6,7 @@ Six sections: حمد، نعت، منقبت، نظم، کلام، رباعی. Sea
 favourites, font size 12–40, text alignment, copy/share.
 
 - Package: `com.mohsinsalfi.baharkalam`
-- Version: 1.4 (versionCode 5) — ہر اپڈیٹ پر ورژن +0.1 بڑھے گا (1.9 کے بعد 2.0)؛ APK کا ورژن اور ایپ کے اندر Settings/About کا ورژن ہمیشہ ایک ہی ہوگا۔
+- Version: 1.5 (versionCode 6) — ہر اپڈیٹ پر ورژن +0.1 بڑھے گا (1.9 کے بعد 2.0)؛ APK کا ورژن اور ایپ کے اندر Settings/About کا ورژن ہمیشہ ایک ہی ہوگا۔
 
 ## نیا کلام کیسے شامل کریں — How to add new kalam (GitHub سے)
 
@@ -21,6 +21,7 @@ https://raw.githubusercontent.com/mohsinsaleem412/Bahar-Kalam/main/data/kalam.js
   بدلنی ہے۔ ایپ دوبارہ بنانے (APK) کی ضرورت نہیں۔
 - جس کے موبائل میں انٹرنیٹ چلے گا، اگلی بار ایپ کھولتے ہی نیا کلام آ جائے گا
   اور موبائل میں محفوظ (cache) ہو جائے گا۔
+- ایپ بند ہو تب بھی دن رات میں 4 مرتبہ (ہر 6 گھنٹے) خود GitHub سے نیا کلام لے آتی ہے، بشرطیکہ انٹرنیٹ چل رہا ہو اور بیٹری 30% سے کم نہ ہو۔
 - انٹرنیٹ نہ ہو تو محفوظ شدہ کلام چلے گا۔ پہلی بار (ابھی تک کوئی fetch نہ
   ہوا ہو) تو ایپ کے اندر رکھی ہوئی ایک نعت نظر آئے گی۔
 

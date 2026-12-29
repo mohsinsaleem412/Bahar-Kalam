@@ -11,8 +11,8 @@ android {
     applicationId = "com.mohsinsalfi.baharkalam"
     minSdk = 24
     targetSdk = 36
-    versionCode = 5
-    versionName = "1.4" // = APP_VERSION in MainActivity.kt; +0.1 per update, 1.9 -> 2.0
+    versionCode = 6
+    versionName = "1.5" // = APP_VERSION in MainActivity.kt; +0.1 per update, 1.9 -> 2.0
   }
 
   val releaseKeystorePath = System.getenv("KEYSTORE_PATH")
@@ -67,4 +67,5 @@ dependencies {
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
+  implementation(libs.androidx.work.runtime.ktx)
 }

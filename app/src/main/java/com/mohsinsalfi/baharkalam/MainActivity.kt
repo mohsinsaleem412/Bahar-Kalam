@@ -47,6 +47,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Favorite
@@ -85,6 +86,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -109,7 +111,7 @@ import org.json.JSONObject
 // App version — Mohsin's rule: every update +0.1 (1.1 -> 1.2 -> ... -> 1.9 -> 2.0).
 // This MUST match versionName in app/build.gradle.kts, so the APK version
 // and the version shown in Settings/About are always the same.
-const val APP_VERSION = "1.4"
+const val APP_VERSION = "1.5"
 
 // ---------- colours (web v20.7 cream / emerald / gold) ----------
 val Cream = Color(0xFFFAF3E3)
@@ -300,6 +302,10 @@ class MainActivity : ComponentActivity() {
         // content inside the safe area with window-insets padding in
         // BaharApp, so nothing hides under the status/navigation bars.
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Background auto-refresh: 4 times in 24 hours (every 6 hours),
+        // only with internet and battery 30% or above — even when the
+        // app is closed, so new kalam is already here on opening.
+        KalamRefreshWorker.schedule(this)
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -436,10 +442,10 @@ fun BottomBar(screen: Screen, favActive: Boolean, favCount: Int, onNav: (String)
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceAround
         ) {
-            NavItem("ہوم", Icons.Filled.Home, screen == Screen.HOME && !favActive, 0) { onNav("home") }
-            NavItem("پسندیدہ", Icons.Filled.Favorite, favActive, favCount) { onNav("fav") }
+            NavItem("Home", Icons.Filled.Home, screen == Screen.HOME && !favActive, 0) { onNav("home") }
+            NavItem("Favourites", Icons.Filled.Favorite, favActive, favCount) { onNav("fav") }
             NavItem("Settings", Icons.Filled.Settings, screen == Screen.SETTINGS, 0) { onNav("settings") }
-            NavItem("تعارف", Icons.Filled.Info, screen == Screen.ABOUT, 0) { onNav("about") }
+            NavItem("About", Icons.Filled.Info, screen == Screen.ABOUT, 0) { onNav("about") }
         }
     }
 }
@@ -465,7 +471,7 @@ fun NavItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector
             }
         }
         Text(label, color = tint, fontSize = 13.sp,
-            fontFamily = if (label == "Settings") RobotoF else Nastaliq,
+            fontFamily = RobotoF,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
     }
 }
@@ -799,7 +805,7 @@ fun ReadScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Emerald,
                             modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("واپس", fontFamily = Nastaliq, fontSize = 15.sp, color = Emerald)
+                        Text("Back", fontFamily = RobotoF, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Emerald)
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -1010,25 +1016,54 @@ fun SettingsScreen(fontSize: Int, readingFont: String, onFont: (Int) -> Unit, on
                         ).forEach { (key, pair) ->
                             val (label, family) = pair
                             val active = readingFont == key
-                            Column(
-                                Modifier.weight(1f)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (active) Emerald else Cream)
-                                    .border(1.dp, if (active) Emerald else Line,
-                                        RoundedCornerShape(14.dp))
-                                    .clickable { onReadingFont(key) }
-                                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(label, fontFamily = RobotoF,
-                                    fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                                    color = if (active) Color.White else Ink)
-                                CompositionLocalProvider(
-                                    LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                    Text("دلوں سے غم مٹاتا ہے", fontFamily = family,
-                                        fontSize = 16.sp,
-                                        color = if (active) GoldLight else Emerald,
-                                        textAlign = TextAlign.Center)
+                            Box(Modifier.weight(1f)) {
+                                Column(
+                                    Modifier.fillMaxWidth()
+                                        .shadow(if (active) 6.dp else 2.dp, RoundedCornerShape(18.dp))
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(
+                                            if (active) Brush.verticalGradient(
+                                                listOf(EmeraldLight, Emerald, EmeraldDeep))
+                                            else Brush.verticalGradient(
+                                                listOf(Color(0xFFFFFDF7), Cream))
+                                        )
+                                        .border(if (active) 1.5.dp else 1.dp,
+                                            if (active) Gold else Line,
+                                            RoundedCornerShape(18.dp))
+                                        .clickable { onReadingFont(key) }
+                                        .padding(horizontal = 10.dp, vertical = 14.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(label, fontFamily = RobotoF,
+                                        fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                                        color = if (active) Color.White else Ink)
+                                    Spacer(Modifier.height(8.dp))
+                                    Box(
+                                        Modifier.width(34.dp).height(2.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(if (active) GoldLight else Gold)
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    CompositionLocalProvider(
+                                        LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                        Text("بہارِ کلام", fontFamily = family,
+                                            fontSize = 22.sp,
+                                            lineHeight = 38.sp,
+                                            color = if (active) GoldLight else Emerald,
+                                            textAlign = TextAlign.Center)
+                                    }
+                                }
+                                if (active) {
+                                    Box(
+                                        Modifier.align(Alignment.TopEnd)
+                                            .padding(8.dp).size(22.dp)
+                                            .background(Gold, CircleShape)
+                                            .border(1.dp, GoldLight, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.Check, "Selected",
+                                            tint = EmeraldDeep, modifier = Modifier.size(14.dp))
+                                    }
                                 }
                             }
                         }
