@@ -1,0 +1,52 @@
+name: Unzip Bahar Kalam v1.4 update
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip and replace code, keep data/kalam.json
+        run: |
+          set -e
+          ls -lh bahar-kalam-android.zip
+          cp data/kalam.json /tmp/kalam-keep.json
+          mkdir -p /tmp/extract
+          unzip -o bahar-kalam-android.zip -d /tmp/extract
+          SRC=/tmp/extract
+          if [ ! -d "$SRC/app" ]; then
+            for d in "$SRC"/*/; do
+              if [ -d "${d}app" ]; then SRC="${d%/}"; break; fi
+            done
+          fi
+          echo "SRC=$SRC"
+          ls -la "$SRC"
+          test -d "$SRC/app"
+          test -f "$SRC/settings.gradle.kts" -o -f "$SRC/settings.gradle"
+          rm -rf "$SRC/.git" "$SRC/__MACOSX" "$SRC/.github"
+          rm -rf app gradle data __MACOSX
+          rm -f build.gradle.kts settings.gradle.kts build.gradle settings.gradle gradle.properties gradlew gradlew.bat README.md .gitignore local.properties
+          cp -a "$SRC"/. .
+          rm -rf __MACOSX
+          mkdir -p data
+          cp /tmp/kalam-keep.json data/kalam.json
+          grep -q "naat-2" data/kalam.json
+          grep -rl "Quran-Kareem" app README.md 2>/dev/null | while read f; do sed -i "s/Quran-Kareem/Bahar-Kalam/g" "$f"; done || true
+          rm -f bahar-kalam-android.zip .github/workflows/unzip-update.yml local.properties
+          chmod +x gradlew || true
+          ls -lh data/kalam.json
+          grep -R -n "versionName\|versionCode" app/build.gradle.kts app/build.gradle 2>/dev/null || true
+          grep -R -n "KALAM_JSON_URL" app/src/main 2>/dev/null | head -n 5 || true
+      - name: Commit update to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Update Bahar Kalam to v1.4"
+          git push
