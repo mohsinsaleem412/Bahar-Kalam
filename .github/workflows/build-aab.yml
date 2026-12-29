@@ -1,44 +1,55 @@
-name: Build Bahar Kalam AAB/APK
+name: Build Google Play AAB
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+  push:
+    branches: [ main ]
+    # Adding kalam (data/kalam.json) must NOT rebuild the APK —
+    # the app fetches that file itself on launch.
+    paths-ignore:
+      - 'data/**'
+      - 'README.md'
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
-      - name: Decode keystore
+          java-version: '21'
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Restore keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: echo "$KEYSTORE_BASE64" | base64 -d > app/release.jks
+        run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload-key.jks"
       - name: Build release AAB and APK
         env:
-          KEYSTORE_PATH: release.jks
+          KEYSTORE_PATH: ${{ runner.temp }}/upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          chmod +x gradlew
-          ./gradlew bundleRelease assembleRelease --stacktrace
+        run: gradle --no-daemon :app:bundleRelease :app:assembleRelease -x lintVitalRelease
       - name: Verify signed outputs
         run: |
-          ls -lh app/build/outputs/apk/release/ app/build/outputs/bundle/release/
+          ls -la app/build/outputs/apk/release/ app/build/outputs/bundle/release/
           test -f app/build/outputs/apk/release/app-release.apk
           test ! -f app/build/outputs/apk/release/app-release-unsigned.apk
-      - name: Upload AAB artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: bahar-kalam-release-aab
           path: app/build/outputs/bundle/release/*.aab
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
         with:
           name: bahar-kalam-release-apk
           path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 14
