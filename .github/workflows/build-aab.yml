@@ -21,12 +21,17 @@ jobs:
       - name: Build release AAB and APK
         env:
           KEYSTORE_PATH: release.jks
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew bundleRelease assembleRelease --stacktrace
+      - name: Verify signed outputs
+        run: |
+          ls -lh app/build/outputs/apk/release/ app/build/outputs/bundle/release/
+          test -f app/build/outputs/apk/release/app-release.apk
+          test ! -f app/build/outputs/apk/release/app-release-unsigned.apk
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v4
         with:
@@ -36,4 +41,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: bahar-kalam-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/release/app-release.apk
