@@ -14,6 +14,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,6 +31,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -50,6 +56,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -57,6 +64,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +80,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,9 +101,15 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+
+// App version — Mohsin's rule: every update +0.1 (1.1 -> 1.2 -> ... -> 1.9 -> 2.0).
+// This MUST match versionName in app/build.gradle.kts, so the APK version
+// and the version shown in Settings/About are always the same.
+const val APP_VERSION = "1.3"
 
 // ---------- colours (web v20.7 cream / emerald / gold) ----------
 val Cream = Color(0xFFFAF3E3)
@@ -281,6 +296,10 @@ enum class Screen { HOME, SETTINGS, ABOUT, READ }
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Draw edge-to-edge (required on newer Android), then keep all
+        // content inside the safe area with window-insets padding in
+        // BaharApp, so nothing hides under the status/navigation bars.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -311,10 +330,28 @@ fun BaharApp() {
     var lastId by remember { mutableStateOf(prefs.getString("last", null)) }
     // Show cache (or bundled naat) instantly, then refresh from GitHub.
     var kalamList by remember { mutableStateOf(loadCachedKalam(ctx)) }
-    LaunchedEffect(Unit) {
-        val fresh = withContext(Dispatchers.IO) { fetchKalamFromGitHub(ctx) }
-        if (fresh != null) kalamList = fresh
+    var refreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    // Re-fetch kalam.json from GitHub right now, without restarting the
+    // app: updates the list + phone cache in place. Used on launch and
+    // by the Refresh button beside the تازہ کلام heading.
+    fun refreshKalam(manual: Boolean) {
+        if (refreshing) return
+        refreshing = true
+        scope.launch {
+            val fresh = withContext(Dispatchers.IO) { fetchKalamFromGitHub(ctx) }
+            if (fresh != null) {
+                kalamList = fresh
+                if (manual) Toast.makeText(ctx, "کلام تازہ ہو گیا", Toast.LENGTH_SHORT).show()
+            } else if (manual) {
+                Toast.makeText(ctx,
+                    "انٹرنیٹ نہیں ملا، محفوظ کلام دکھا رہے ہیں",
+                    Toast.LENGTH_SHORT).show()
+            }
+            refreshing = false
+        }
     }
+    LaunchedEffect(Unit) { refreshKalam(manual = false) }
 
     fun saveFont(v: Int) { fontSize = v.coerceIn(12, 40); prefs.edit().putInt("font", fontSize).apply() }
     fun saveAlign(v: String) { align = v; prefs.edit().putString("align", v).apply() }
@@ -332,11 +369,21 @@ fun BaharApp() {
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Surface(Modifier.fillMaxSize(), color = if (screen == Screen.READ) Color.White else Cream) {
-            Column(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxSize()
+                    // Safe area: below the status bar (battery/time) and
+                    // above the navigation bar (Back/Home) on every
+                    // screen — Home, Settings, About and Read alike.
+                    .windowInsetsPadding(
+                        WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                    )
+            ) {
                 Box(Modifier.weight(1f)) {
                     when (screen) {
                         Screen.HOME -> HomeScreen(
                             kalamList, activeCat, query, favs, lastId,
+                            refreshing = refreshing,
+                            onRefresh = { refreshKalam(manual = true) },
                             onCat = { activeCat = if (activeCat == it) "all" else it },
                             onQuery = { query = it },
                             onOpen = { openKalam(it) }
@@ -418,6 +465,7 @@ fun NavItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector
 @Composable
 fun HomeScreen(
     kalamList: List<Kalam>, activeCat: String, query: String, favs: Set<String>, lastId: String?,
+    refreshing: Boolean, onRefresh: () -> Unit,
     onCat: (String) -> Unit, onQuery: (String) -> Unit, onOpen: (Kalam) -> Unit
 ) {
     val ctx = LocalContext.current
@@ -572,6 +620,30 @@ fun HomeScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(listTitle, fontFamily = Nastaliq, fontWeight = FontWeight.Bold,
                     fontSize = 20.sp, color = Emerald)
+                Spacer(Modifier.width(10.dp))
+                // Refresh: fetch newest kalam from GitHub immediately,
+                // no app restart. Spinner while fetching.
+                Row(
+                    Modifier.clip(RoundedCornerShape(50.dp))
+                        .background(if (refreshing) GoldLight.copy(alpha = 0.35f) else CreamCard)
+                        .border(1.dp, Line, RoundedCornerShape(50.dp))
+                        .clickable(enabled = !refreshing) { onRefresh() }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (refreshing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = Emerald, strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(Icons.Filled.Refresh, "کلام تازہ کریں",
+                            tint = Emerald, modifier = Modifier.size(17.dp))
+                    }
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (refreshing) "آ رہا ہے…" else "ریفریش",
+                        fontFamily = Nastaliq, fontSize = 14.sp, color = Emerald)
+                }
                 Spacer(Modifier.weight(1f))
                 Text("${items.size}", fontFamily = RobotoF, fontSize = 14.sp, color = GoldInk)
             }
@@ -882,7 +954,7 @@ fun SettingsScreen(fontSize: Int, onFont: (Int) -> Unit) {
                         fontSize = 18.sp, color = Ink)
                     Text("Your favourite kalam is saved on this phone.",
                         fontFamily = RobotoF, fontSize = 14.sp, color = Muted)
-                    Text("Version 1.1", fontFamily = RobotoF, fontSize = 14.sp, color = GoldInk)
+                    Text("Version $APP_VERSION", fontFamily = RobotoF, fontSize = 14.sp, color = GoldInk)
                 }
             }
             Text("Designed by Hafiz Mohsin Salfi", fontFamily = RobotoF, fontSize = 12.sp,
@@ -1005,7 +1077,7 @@ fun AboutScreen(kalamList: List<Kalam>) {
                                 } catch (e: Exception) { }
                             })
                     }
-                    Text("Version 1.1", fontFamily = RobotoF, fontSize = 12.sp, color = Muted,
+                    Text("Version $APP_VERSION", fontFamily = RobotoF, fontSize = 12.sp, color = Muted,
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
             }

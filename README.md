@@ -6,7 +6,7 @@ Six sections: حمد، نعت، منقبت، نظم، کلام، رباعی. Sea
 favourites, font size 12–40, text alignment, copy/share.
 
 - Package: `com.mohsinsalfi.baharkalam`
-- Version: 1.1 (versionCode 2)
+- Version: 1.3 (versionCode 4) — ہر اپڈیٹ پر ورژن +0.1 بڑھے گا (1.9 کے بعد 2.0)؛ APK کا ورژن اور ایپ کے اندر Settings/About کا ورژن ہمیشہ ایک ہی ہوگا۔
 
 ## نیا کلام کیسے شامل کریں — How to add new kalam (GitHub سے)
 
@@ -76,7 +76,7 @@ https://raw.githubusercontent.com/mohsinsaleem412/Bahar-Kalam/main/data/kalam.js
 Commit کر دیں۔
 
 ## Build (GitHub Actions)
-This project goes into the SAME Bahar-Kalam repository, replacing the app code.
+This project goes into the Bahar-Kalam repository, replacing the app code.
 The 4 secrets already in that repo stay as they are — same key:
 `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS` (= upload), `KEY_PASSWORD`.
 Then run **Actions → Build Google Play AAB → Run workflow**.
